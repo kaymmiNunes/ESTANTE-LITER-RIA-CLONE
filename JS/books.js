@@ -7,6 +7,35 @@
     const HISTORY_KEY = (cfg.recommendation && cfg.recommendation.sessionHistoryKey) || 'estante_literaria_recent_books_v1';
     const MAX_HISTORY = (cfg.recommendation && cfg.recommendation.maxSessionHistory) || 12;
 
+    // Obras reais do catálogo de contingência. Sem notas, resenhas ou capas inventadas.
+    const LOCAL_BOOKS = [
+        ['fantasia', 'O Hobbit', 'J. R. R. Tolkien', 'Bilbo Bolseiro embarca em uma jornada de aventura, magia e perigos ao lado de anões.'],
+        ['fantasia', 'A Sociedade do Anel', 'J. R. R. Tolkien', 'Frodo inicia uma jornada épica para impedir que um anel poderoso caia em mãos perigosas.'],
+        ['ficcao', '1984', 'George Orwell', 'Em uma sociedade distópica vigiada pelo Estado, Winston questiona o controle e a liberdade.'],
+        ['ficcao', 'A Revolução dos Bichos', 'George Orwell', 'Uma revolução em uma fazenda revela contradições do poder, da sociedade e da autoridade.'],
+        ['misterio', 'O Cão dos Baskervilles', 'Arthur Conan Doyle', 'Sherlock Holmes investiga uma morte cercada por uma lenda, pistas e um mistério familiar.'],
+        ['misterio', 'Assassinato no Expresso do Oriente', 'Agatha Christie', 'Hercule Poirot investiga um crime em um trem e reúne pistas entre os passageiros.'],
+        ['desenvolvimento', 'Hábitos Atômicos', 'James Clear', 'Um guia prático sobre hábitos, mudanças incrementais e construção de rotinas.'],
+        ['desenvolvimento', 'Essencialismo', 'Greg McKeown', 'Uma abordagem para priorizar escolhas, foco e decisões.']
+    ];
+
+    function getLocalBooks(profile) {
+        const genres = [profile.primaryGenre, profile.secondaryGenre].filter(Boolean);
+        return LOCAL_BOOKS.filter(([genre]) => genres.includes(genre)).map(([genre, title, author, description]) => {
+            const book = {
+                id: '', title, authors: author, authorsList: [author],
+                categories: [GENRE_PROFILES[genre].label],
+                categoryLabel: GENRE_PROFILES[genre].label,
+                description, coverUrl: null, averageRating: null, ratingsCount: null,
+                isbn13: null, isbn10: null, publishedDate: null,
+                infoLink: 'https://openlibrary.org/search?q=' + encodeURIComponent(title + ' ' + author),
+                source: 'Catálogo local'
+            };
+            book.dedupeKey = buildDedupeKey(book);
+            return book;
+        });
+    }
+
     // Pesos ajustáveis: priorizam compatibilidade e qualidade de metadados sem depender só de popularidade
     const SCORING_WEIGHTS = {
         primaryGenreMatch: 28,
@@ -214,7 +243,8 @@
             isbn13,
             isbn10,
             infoLink: info.infoLink || info.previewLink || (item.id ? `https://books.google.com/books?id=${encodeURIComponent(item.id)}` : 'https://books.google.com'),
-            publishedDate: info.publishedDate || null
+            publishedDate: info.publishedDate || null,
+            source: 'Google Books'
         };
 
         book.dedupeKey = buildDedupeKey(book);
@@ -316,11 +346,7 @@
         const langParam = langRestrict ? `&langRestrict=${encodeURIComponent(langRestrict)}` : '';
         const url = `${GOOGLE_ENDPOINT}?q=${encodeURIComponent(queryStr)}${langParam}&maxResults=${maxResults}&startIndex=${startIndex}${keyParam}`;
 
-        const response = await fetch(url);
-        if (!response.ok) {
-            throw new Error(`Erro na Google Books API (HTTP ${response.status})`);
-        }
-        const data = await response.json();
+        const data = await cfg.fetchJson(url);
         return Array.isArray(data.items) ? data.items : [];
     }
 
@@ -395,12 +421,10 @@
             queries.map((item) => fetchGoogleQuery(item.q, item.opts))
         );
 
-        let successfulRequests = 0;
         const rawBooks = [];
 
         settled.forEach((res) => {
             if (res.status === 'fulfilled') {
-                successfulRequests += 1;
                 res.value.forEach((item) => {
                     const normalized = normalizeGoogleVolume(item);
                     if (normalized) rawBooks.push(normalized);
@@ -408,13 +432,11 @@
             }
         });
 
-        if (successfulRequests === 0) {
-            throw new Error('Não foi possível conectar à Google Books API.');
+        if (rawBooks.length === 0) {
+            rawBooks.push(...getLocalBooks(profile));
         }
 
-        if (rawBooks.length === 0) {
-            return null;
-        }
+        if (rawBooks.length === 0) return null;
 
         // 1. Deduplicação mantendo o registro com maior riqueza de dados
         const uniqueMap = new Map();

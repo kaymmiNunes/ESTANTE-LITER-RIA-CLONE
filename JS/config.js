@@ -3,10 +3,22 @@
 // no painel de cada provedor e não versionar chaves privadas em repositórios públicos.
 (function (global) {
     global.AppConfig = {
+        // Limita a duração de cada consulta, inclusive a leitura da resposta.
+        async fetchJson(url, timeoutMs = 6500) {
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), timeoutMs);
+            try {
+                const response = await fetch(url, { signal: controller.signal });
+                if (!response.ok) throw new Error('HTTP ' + response.status);
+                return await response.json();
+            } finally {
+                clearTimeout(timer);
+            }
+        },
         googleBooks: {
             endpoint: 'https://www.googleapis.com/books/v1/volumes',
             // Se quiser usar uma chave própria, preencha aqui; caso contrário, o sistema consulta sem chave.
-            apiKey: 'AIzaSyDbw-8En6MU9BG946LsGuHqARRze5SPa5o'
+            apiKey: ''
         },
         openLibrary: {
             searchEndpoint: 'https://openlibrary.org/search.json',

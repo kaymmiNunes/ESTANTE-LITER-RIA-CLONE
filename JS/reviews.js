@@ -14,14 +14,11 @@
             : '';
 
         const searchQuery = isbnQuery
-            ? `isbn:${encodeURIComponent(isbnQuery)}`
+            ? `q=${encodeURIComponent('isbn:' + isbnQuery)}`
             : `title=${encodeURIComponent(book.title)}&author=${encodeURIComponent(primaryAuthor)}`;
 
         const url = `${OL_SEARCH}?${searchQuery}&limit=3&fields=key,title,author_name,ratings_average,ratings_count,edition_count`;
-        const response = await fetch(url);
-        if (!response.ok) return null;
-
-        const data = await response.json();
+        const data = await cfg.fetchJson(url, 3500);
         const doc = Array.isArray(data.docs) && data.docs.length > 0 ? data.docs[0] : null;
         if (!doc) return null;
 
@@ -32,15 +29,12 @@
         if (workKey && workKey.startsWith('/works/')) {
             try {
                 const workId = workKey.replace('/works/', '');
-                const ratingsRes = await fetch(`${OL_WORKS}/${encodeURIComponent(workId)}/ratings.json`);
-                if (ratingsRes.ok) {
-                    const ratingsData = await ratingsRes.json();
-                    if (ratingsData && ratingsData.summary && typeof ratingsData.summary.average === 'number') {
-                        workRatingAverage = ratingsData.summary.average;
-                    }
-                    if (ratingsData && ratingsData.summary && typeof ratingsData.summary.count === 'number') {
-                        workRatingCount = ratingsData.summary.count;
-                    }
+                const ratingsData = await cfg.fetchJson(`${OL_WORKS}/${encodeURIComponent(workId)}/ratings.json`, 2500);
+                if (ratingsData && ratingsData.summary && typeof ratingsData.summary.average === 'number') {
+                    workRatingAverage = ratingsData.summary.average;
+                }
+                if (ratingsData && ratingsData.summary && typeof ratingsData.summary.count === 'number') {
+                    workRatingCount = ratingsData.summary.count;
                 }
             } catch (_) {
                 // Mantém dados do doc caso o endpoint de ratings não responda
@@ -71,12 +65,7 @@
         }
         params.set('api-key', NYT_API_KEY);
 
-        const response = await fetch(`${NYT_ENDPOINT}?${params.toString()}`);
-        if (!response.ok) {
-            return null;
-        }
-
-        const data = await response.json();
+        const data = await cfg.fetchJson(`${NYT_ENDPOINT}?${params.toString()}`, 3500);
         const results = Array.isArray(data.results) ? data.results : [];
         if (results.length === 0) return null;
 
@@ -174,7 +163,7 @@
                 url: null,
                 note: NYT_API_KEY
                     ? 'Não há crítica editorial catalogada para este título na fonte consultada.'
-                    : 'Crítica editorial não configurada no momento (adicione uma chave do NYT Books API em config.js para habilitar).'
+                    : 'Crítica editorial indisponível no momento.'
             };
 
         return {

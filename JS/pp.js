@@ -89,6 +89,7 @@
 
         return `
             <h4>🎯 Recomendação Literária Selecionada</h4>
+            ${book.source === 'Catálogo local' ? '<p class="status-message">Consulta externa indisponível ou sem resultados. Recomendação do catálogo local.</p>' : ''}
             <article class="google-book-card detailed-recommendation-card">
                 ${coverHtml}
                 <div class="google-book-details">
@@ -198,7 +199,7 @@
                     editorialReview: { available: false, note: 'Nenhuma crítica editorial disponível.' }
                 };
 
-                if (window.ReviewsService && typeof window.ReviewsService.getReviewsForBook === 'function') {
+                if (rec.book.source !== 'Catálogo local' && window.ReviewsService && typeof window.ReviewsService.getReviewsForBook === 'function') {
                     try {
                         reviewPack = await window.ReviewsService.getReviewsForBook(rec.book);
                     } catch (_) {
@@ -223,7 +224,7 @@
             const optionBtn = event.target.closest('.genio-option');
             if (optionBtn && form.contains(optionBtn)) {
                 event.preventDefault();
-                if (busy) return;
+                if (busy || !steps[stepIndex].contains(optionBtn)) return;
                 busy = true;
 
                 const group = optionBtn.closest('.quiz-question-group');
